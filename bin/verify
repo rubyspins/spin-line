@@ -222,15 +222,8 @@ def consumer_script(require_spelling, const_name)
   <<~RUBY
     require "#{require_spelling}"
     puts "version=\#{#{const_name}::VERSION}"
-    puts "ascii=\#{#{const_name}.label("ruby")}"
-    puts "unicode=\#{#{const_name}.label("ルビー ruby")}"
-    puts "tags=\#{#{const_name}.join_tags(["ruby", "", "ルビー", nil, "native"])}"
-    begin
-      #{const_name}.label("   ")
-      puts "blank_error=missed"
-    rescue ArgumentError => e
-      puts "blank_error=\#{e.message}"
-    end
+    line = #{const_name}::SignIn.new("1", "secret")
+    puts line.address(redirect_uri: "https://app.example/back", state: "s", nonce: "n", challenge: "a" * 43)
   RUBY
 end
 
@@ -387,7 +380,7 @@ Dir.mktmpdir("spin-gem-verify-") do |tmp|
   run_cmd(["bundle", "install", "--local", "--quiet"], chdir: bundler_dir, env: bundler_env, label: "bundle install --local", stage: "load",
     options:)
 
-  # Fresh process A: Bundler.require -> assert exact version + constant -> require canonical -> assert single init
+  # Fresh process A: Bundler.require -> assert exact version + constant -> require canonical -> assert module identity
   check_a = <<~RUBY
     require "bundler/setup"
     Bundler.require(:default)
@@ -395,34 +388,34 @@ Dir.mktmpdir("spin-gem-verify-") do |tmp|
     ver = #{pkg[:const_name]}::VERSION
     raise "Expected version #{pkg[:version]}, got \#{ver}" unless ver == "#{pkg[:version]}"
     oid1 = #{pkg[:const_name]}.object_id
-    c1 = #{pkg[:const_name]}.init_count
+    c1 = #{pkg[:const_name]}::VERSION
     require "#{pkg[:require_name]}"
     oid2 = #{pkg[:const_name]}.object_id
-    c2 = #{pkg[:const_name]}.init_count
+    c2 = #{pkg[:const_name]}::VERSION
     raise "Expected same module object" unless oid1 == oid2
-    raise "Expected single initialization (1), got \#{c1} -> \#{c2}" unless c1 == 1 && c2 == 1
+    raise "Version changed across require spellings: \#{c1} -> \#{c2}" unless c1 == c2
   RUBY
   run_cmd(["bundle", "exec", "ruby", "-e", check_a], chdir: bundler_dir, env: bundler_env, label: "Bundler.require -> canonical", stage: "load",
     options:)
   $load_checks << { "name" => "cruby-bundler-require-order", "status" => "pass",
-"detail" => "Bundler.require -> #{pkg[:require_name]} single-init verified" }
+"detail" => "Bundler.require -> #{pkg[:require_name]} loader identity verified" }
 
-  # Fresh process B (reverse order): canonical first -> gem name second -> assert single init
+  # Fresh process B (reverse order): canonical first -> gem name second -> assert module identity
   check_b = <<~RUBY
     require "bundler/setup"
     require "#{pkg[:require_name]}"
     oid1 = #{pkg[:const_name]}.object_id
-    c1 = #{pkg[:const_name]}.init_count
+    c1 = #{pkg[:const_name]}::VERSION
     require "#{pkg[:gem_name]}"
     oid2 = #{pkg[:const_name]}.object_id
-    c2 = #{pkg[:const_name]}.init_count
+    c2 = #{pkg[:const_name]}::VERSION
     raise "Expected same module object" unless oid1 == oid2
-    raise "Expected single initialization (1), got \#{c1} -> \#{c2}" unless c1 == 1 && c2 == 1
+    raise "Version changed across require spellings: \#{c1} -> \#{c2}" unless c1 == c2
   RUBY
   run_cmd(["bundle", "exec", "ruby", "-e", check_b], chdir: bundler_dir, env: bundler_env, label: "canonical -> gem name", stage: "load",
     options:)
   $load_checks << { "name" => "cruby-reverse-require-order", "status" => "pass",
-"detail" => "#{pkg[:require_name]} -> #{pkg[:gem_name]} single-init verified" }
+"detail" => "#{pkg[:require_name]} -> #{pkg[:gem_name]} loader identity verified" }
 
   # Run installed CRuby consumer script to capture reference output
   installed_script = File.join(bundler_dir, "consumer.rb")
@@ -435,7 +428,7 @@ Dir.mktmpdir("spin-gem-verify-") do |tmp|
     stage: "behavior",
     options:
   )
-  puts "PASS [4/5] Isolated gem install, Bundler.require, and dual-order single-init verified"
+  puts "PASS [4/5] Isolated gem install, Bundler.require, and dual-order loader identity verified"
 
   # 5. Separate sibling Spinel consumer app via `spin new consumer` + `spin add --path`
   consumer_parent = File.join(tmp, "spinel-consumers")
@@ -519,6 +512,18 @@ Dir.mktmpdir("spin-gem-verify-") do |tmp|
 end
 
 fail_verify(behavioral_failures.join(" | "), options:) unless behavioral_failures.empty?
+
+Dir.mktmpdir("spin-line-http") do |dir|
+  fixture = File.join(ROOT, "test/support/fake_server.rb")
+  cases = File.join(ROOT, "test/support/http_cases.rb")
+  native = File.join(dir, "http_cases")
+  run_cmd(["ruby", fixture, "ruby", cases], label: "CRuby fake LINE", options:)
+  run_cmd(["spinel", cases, "-o", native], label: "Compile fake-server client", stage: "compile", options:)
+  run_cmd(["ruby", fixture, native], label: "Spinel fake LINE", options:)
+  $compile_checks << { "name" => "fake-server-client", "status" => "pass", "detail" => "compiled sign-in cases" }
+  $behavior_checks << { "name" => "fake-line", "status" => "pass", "detail" => "CRuby and Spinel sign-in cases passed" }
+  puts "PASS CRuby and Spinel fake LINE checks"
+end
 
 if options[:index]
   require_relative "support/index_consumer"

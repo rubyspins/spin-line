@@ -4,8 +4,8 @@ Gem::Specification.new do |spec|
   spec.name = "spin-line"
   spec.version = SpinLine::VERSION
   spec.authors = ["SpinLine contributors"]
-  spec.summary = "LINE sign-in for CRuby and Spinel"
-  spec.description = "Unofficial LINE Login (OAuth2 and OpenID Connect) sign-in with state, nonce and PKCE, without gem dependencies."
+  spec.summary = "LINE Login, webhooks and Messaging API for CRuby and Spinel"
+  spec.description = "Unofficial LINE client: sign-in with state, nonce and PKCE, webhook signatures, and sending messages. No gem dependencies."
   spec.license = "MIT"
   spec.homepage = "https://github.com/rubyspins/spin-line"
   spec.required_ruby_version = ">= 3.2"

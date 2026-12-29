@@ -1,23 +1,94 @@
-# Public signatures of SpinLine, written by hand, and shipped in the gem.
-#
-# They describe what the code does, not what we would like it to do: a Spinel build with
-# `--rbs sig` trusts them and emits native code from them, so a wrong signature here is a
-# wrong program there. Keep them in step with lib/: bin/verify validates them with
-# `rbs -I sig validate` and builds the parity test with them under `--strict-rbs` and
-# `-DSP_RBS_CHECK`.
-#
-# A parameter the code checks itself stays typed for its callers, and the check stays in
-# the code: label still raises ArgumentError for nil, which every signed slot accepts.
+# Public signatures of SpinLine. A Spinel build with `--rbs sig` trusts them: change them together with lib/.
 module SpinLine
   VERSION: String
 
-  # How many times the library body has run (1 once loaded, whatever the require order).
-  def self.init_count: () -> Integer
+  interface _Answer
+    def status: () -> Integer
+    def body: () -> String
+  end
 
-  # The name trimmed and upcased, with "!". Raises ArgumentError for nil or a blank name.
-  def self.label: (String name) -> String
+  interface _Transport
+    def request: (String method, String url, Hash[String, String] headers, String body) -> _Answer
+  end
 
-  # The non-empty tags, trimmed, joined with separator. nil tags are skipped. Raises
-  # ArgumentError unless tags is an Array.
-  def self.join_tags: (Array[untyped] tags, ?String separator) -> String
+  class Answer
+    attr_reader status: Integer
+    attr_reader body: String
+    def initialize: (untyped status, untyped body) -> void
+  end
+
+  class Transport
+    def initialize: (?Numeric seconds) -> void
+    def request: (String method, String url, Hash[String, String] headers, String body) -> _Answer
+  end
+
+  class Profile
+    attr_reader id: String
+    attr_reader name: String?
+    attr_reader picture: String?
+    def initialize: (String id, String? name, String? picture) -> void
+  end
+
+  class SignIn
+    ISSUER: String
+    AUTHORIZE: String
+    API: String
+    CHALLENGE: Regexp
+    ID: Regexp
+
+    class Error < StandardError
+      attr_reader status: Integer
+      def initialize: (Integer status, String message) -> void
+    end
+
+    class BadCredential < Error
+    end
+
+    class Unavailable < Error
+    end
+
+    class NotConfigured < Error
+    end
+
+    def initialize: (String channel_id, String secret, ?api: String, ?authorize: String, ?transport: _Transport) -> void
+    def address: (redirect_uri: String, state: String, nonce: String, challenge: String, ?disable_auto_login: bool) -> String
+    def verify: (code: String?, redirect_uri: String, verifier: String?, nonce: String?) -> Profile
+  end
+
+  module Webhook
+    class BadSignature < StandardError
+    end
+
+    def self.signed?: (String channel_secret, String? signature, String body) -> bool
+    def self.events: (String channel_secret, String? signature, String body) -> Array[untyped]
+  end
+
+  # A text, or a message object of LINE's reference.
+  type message = String | Hash[String, untyped]
+  type messages = message | Array[message]
+
+  class Client
+    API: String
+
+    class Error < StandardError
+      attr_reader status: Integer
+      attr_reader reason: String
+      attr_reader details: Array[untyped]
+      def initialize: (Integer status, ?String reason, ?Array[untyped] details) -> void
+    end
+
+    def initialize: (String token, ?api: String, ?transport: _Transport) -> void
+    def reply: (String token, messages, ?silent: bool) -> untyped
+    def push: (String to, messages, ?silent: bool, ?retry_key: String?) -> untyped
+    def multicast: (Array[String] ids, messages, ?silent: bool, ?retry_key: String?) -> untyped
+    def broadcast: (messages, ?silent: bool, ?retry_key: String?) -> untyped
+    def validate: (String way, messages) -> untyped
+    def info: () -> untyped
+    def quota: () -> untyped
+    def quota_used: () -> untyped
+    def profile: (String user) -> untyped
+    def group: (String id) -> untyped
+    def group_member: (String group, String user) -> untyped
+    def call: (String method, String path, ?untyped body, ?retry_key: String?) -> untyped
+  end
 end

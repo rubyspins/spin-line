@@ -40,3 +40,39 @@ untrusted = SpinLine::SignIn.new("fixture-id", "fixture-secret", api: ARGV.fetch
 check(failure(untrusted, "good"), "down 0")
 check(SpinLine::Answer.new(200, "fixture-token").inspect.include?("fixture-token"), false)
 puts "Fake LINE checks passed"
+
+def refusal(bot, path, retry_key: nil)
+  bot.call("POST", path, {}, retry_key:)
+  raise "Expected #{path} to fail"
+rescue SpinLine::Client::Error => e
+  raise "An error for #{path} leaked request data" if "#{e.message} #{e.inspect} #{e.full_message}".include?("fixture-") || e.cause
+
+  e
+end
+
+bot = SpinLine::Client.new("fixture-token", api:)
+check(bot.inspect.include?("fixture-token"), false)
+text = { "type" => "text", "text" => "やあ😀" }
+sticker = { "type" => "sticker", "packageId" => "1", "stickerId" => "2" }
+check(bot.reply("r", "やあ😀"), ["POST", "/v2/bot/message/reply", { "replyToken" => "r", "messages" => [text] }, nil])
+check(bot.push("U1", ["やあ😀", sticker], silent: true, retry_key: "k"),
+  ["POST", "/v2/bot/message/push", { "to" => "U1", "messages" => [text, sticker], "notificationDisabled" => true }, "k"])
+check(bot.multicast(%w[U1 U2], sticker), ["POST", "/v2/bot/message/multicast", { "to" => %w[U1 U2], "messages" => [sticker] }, nil])
+check(bot.broadcast("やあ😀", retry_key: "k"), ["POST", "/v2/bot/message/broadcast", { "messages" => [text] }, "k"])
+check(bot.validate("push", "やあ😀"), ["POST", "/v2/bot/message/validate/push", { "messages" => [text] }, nil])
+check(bot.info, ["GET", "/v2/bot/info", nil, nil])
+check(bot.quota, ["GET", "/v2/bot/message/quota", nil, nil])
+check(bot.quota_used, 7)
+check(bot.profile("U/1")[1], "/v2/bot/profile/U%2F1")
+check(bot.group("C1")[1], "/v2/bot/group/C1/summary")
+check(bot.group_member("C1", "U1")[1], "/v2/bot/group/C1/member/U1")
+
+invalid = refusal(bot, "/invalid")
+check([invalid.status, invalid.reason, invalid.details[0]["property"]], [400, "Bad fixture-secret", "messages[0].text"])
+{ "/unauthorized" => 401, "/again" => 409, "/limit" => 429, "/broken" => 500, "/no-json" => 200 }.each do |path, status|
+  check(refusal(bot, path).status, status)
+end
+# With a retry key, 409 says that LINE took the first request.
+check(bot.call("POST", "/again", {}, retry_key: "k")["sentMessages"], [{ "id" => "1" }])
+check(refusal(SpinLine::Client.new("fixture-token", api:, transport: short), "/slow", retry_key: "k").status, 0)
+puts "Fake Messaging API checks passed"

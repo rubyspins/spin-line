@@ -24,10 +24,19 @@ class LineFixture
   # The same for an id token.
   CHECKS = { "unverified" => [400, '{"error_description":"Invalid IdToken. fixture-token"}'], "verify-down" => [500, "fixture-token"] }.freeze
 
+  # What LINE answers a bot with on some paths.
+  BOT = {
+    "/invalid" => [400, '{"message":"Bad fixture-secret","details":[{"message":"May not be empty","property":"messages[0].text"}]}'],
+    "/unauthorized" => [401, '{"message":"Authentication failed"}'], "/again" => [409, '{"message":"Accepted","sentMessages":[{"id":"1"}]}'],
+    "/limit" => [429, "{}"], "/broken" => [500, "fixture-secret"], "/no-json" => [200, "fixture-secret"],
+    "/v2/bot/message/quota/consumption" => [200, '{"totalUsage":7}']
+  }.freeze
+
   def initialize
     @server = TCPServer.new("127.0.0.1", 0)
     @tls = TCPServer.new("127.0.0.1", 0)
     @slow = 0
+    @sent = []
     @errors = Queue.new
   end
 
@@ -37,6 +46,7 @@ class LineFixture
     raise @errors.pop unless @errors.empty?
     raise "Fake-server client failed" unless ok
     raise "A code was sent #{@slow} times after a timeout" unless @slow == 1
+    raise "A message was sent again after a timeout" unless @sent.count("/slow") == 1
     raise "TLS connection was never attempted" unless workers.last.join(5) && @tls_attempted
   ensure
     workers&.each(&:kill)
@@ -62,15 +72,34 @@ class LineFixture
   def answer(socket)
     method, path = socket.gets.to_s.split
     headers = read_headers(socket)
-    form = URI.decode_www_form(socket.read(headers.fetch("content-length", "0").to_i)).to_h
+    body = socket.read(headers.fetch("content-length", "0").to_i)
+    return bot(socket, method, path, headers, body) if headers["authorization"]
+
+    form = URI.decode_www_form(body).to_h
     raise "Not a form" unless method == "POST" && headers["content-type"] == "application/x-www-form-urlencoded"
 
     if form["code"] == "slow"
       @slow += 1
       return sleep(0.4)
     end
-    status, body = path == "/oauth2/v2.1/token" ? token(form) : verify(path, form)
-    socket.write("HTTP/1.1 #{status} Fixture\r\nConnection: close\r\nContent-Length: #{body.bytesize}\r\n\r\n#{body}")
+    write(socket, *(path == "/oauth2/v2.1/token" ? token(form) : verify(path, form)))
+  end
+
+  def write(socket, status, body)
+    head = "HTTP/1.1 #{status} Fixture\r\nConnection: close\r\nContent-Length: #{body.bytesize}"
+    socket.write("#{head}\r\n\r\n#{body}")
+  end
+
+  # Answers with the request itself, except on the paths of BOT.
+  def bot(socket, method, path, headers, body)
+    raise "Wrong bot headers" unless headers["authorization"] == "Bearer fixture-token" && headers["user-agent"].start_with?("spin-line/")
+    raise "Wrong content type" unless body.empty? || headers["content-type"] == "application/json"
+
+    @sent << path
+    return sleep(0.4) if path == "/slow"
+
+    seen = [method, path, body.empty? ? nil : JSON.parse(body), headers["x-line-retry-key"]]
+    write(socket, *BOT.fetch(path) { [200, JSON.generate(seen)] })
   end
 
   def read_headers(socket)

@@ -62,4 +62,33 @@ module SpinLine
     def self.signed?: (String channel_secret, String? signature, String body) -> bool
     def self.events: (String channel_secret, String? signature, String body) -> Array[untyped]
   end
+
+  # A text, or a message object of LINE's reference.
+  type message = String | Hash[String, untyped]
+  type messages = message | Array[message]
+
+  class Client
+    API: String
+
+    class Error < StandardError
+      attr_reader status: Integer
+      attr_reader reason: String
+      attr_reader details: Array[untyped]
+      def initialize: (Integer status, ?String reason, ?Array[untyped] details) -> void
+    end
+
+    def initialize: (String token, ?api: String, ?transport: _Transport) -> void
+    def reply: (String token, messages, ?silent: bool) -> untyped
+    def push: (String to, messages, ?silent: bool, ?retry_key: String?) -> untyped
+    def multicast: (Array[String] ids, messages, ?silent: bool, ?retry_key: String?) -> untyped
+    def broadcast: (messages, ?silent: bool, ?retry_key: String?) -> untyped
+    def validate: (String way, messages) -> untyped
+    def info: () -> untyped
+    def quota: () -> untyped
+    def quota_used: () -> untyped
+    def profile: (String user) -> untyped
+    def group: (String id) -> untyped
+    def group_member: (String group, String user) -> untyped
+    def call: (String method, String path, ?untyped body, ?retry_key: String?) -> untyped
+  end
 end

@@ -2,11 +2,56 @@
 module SpinLine
   VERSION: String
 
-  class SignIn
-    AUTHORIZE: String
-    CHALLENGE: Regexp
+  interface _Answer
+    def status: () -> Integer
+    def body: () -> String
+  end
 
-    def initialize: (String channel_id, String secret, ?authorize: String) -> void
+  interface _Transport
+    def request: (String method, String url, Hash[String, String] headers, String body) -> _Answer
+  end
+
+  class Answer
+    attr_reader status: Integer
+    attr_reader body: String
+    def initialize: (untyped status, untyped body) -> void
+  end
+
+  class Transport
+    def initialize: (?Numeric seconds) -> void
+    def request: (String method, String url, Hash[String, String] headers, String body) -> _Answer
+  end
+
+  class Profile
+    attr_reader id: String
+    attr_reader name: String?
+    attr_reader picture: String?
+    def initialize: (String id, String? name, String? picture) -> void
+  end
+
+  class SignIn
+    ISSUER: String
+    AUTHORIZE: String
+    API: String
+    CHALLENGE: Regexp
+    ID: Regexp
+
+    class Error < StandardError
+      attr_reader status: Integer
+      def initialize: (Integer status, String message) -> void
+    end
+
+    class BadCredential < Error
+    end
+
+    class Unavailable < Error
+    end
+
+    class NotConfigured < Error
+    end
+
+    def initialize: (String channel_id, String secret, ?api: String, ?authorize: String, ?transport: _Transport) -> void
     def address: (redirect_uri: String, state: String, nonce: String, challenge: String, ?disable_auto_login: bool) -> String
+    def verify: (code: String?, redirect_uri: String, verifier: String?, nonce: String?) -> Profile
   end
 end

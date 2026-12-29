@@ -33,3 +33,41 @@ check(moved.address(redirect_uri: back, state: "s", nonce: "n", challenge:).star
 check([line.inspect, line.to_s].any? { |text| text.include?("test-secret") }, false)
 
 puts "Address checks passed"
+
+# An app's own transport.
+class Canned
+  attr_reader :urls
+
+  def initialize(status, bodies)
+    @status = status
+    @bodies = bodies
+    @urls = []
+  end
+
+  def request(_method, url, _headers, _body)
+    @urls << url
+    SpinLine::Answer.new(@status, @bodies.fetch(@urls.size - 1))
+  end
+end
+
+id = "U#{"0a" * 16}"
+claims = %({"iss":"https://access.line.me","aud":"1","nonce":"n","sub":"#{id}","name":" ユイ ","picture":"https://p.example/y"})
+canned = Canned.new(200, ['{"id_token":"t"}', claims])
+person = SpinLine::SignIn.new("1", "test-secret", api: "https://line.example", transport: canned)
+  .verify(code: "c", redirect_uri: back, verifier: "v", nonce: "n")
+check([person.id, person.name, person.picture], [id, "ユイ", "https://p.example/y"])
+check(canned.urls, ["https://line.example/oauth2/v2.1/token", "https://line.example/oauth2/v2.1/verify"])
+
+# Nothing is sent without a secret, or when the browser came back without its part.
+silent = Canned.new(200, [])
+[["", "n", "v", "c"], ["test-secret", "", "v", "c"], ["test-secret", "n", nil, "c"], ["test-secret", "n", "v", ""]].each do |secret, nonce, verifier, code|
+  SpinLine::SignIn.new("1", secret, transport: silent).verify(code:, redirect_uri: back, verifier:, nonce:)
+  raise "Expected a refusal"
+rescue SpinLine::SignIn::NotConfigured
+  check(secret, "")
+rescue SpinLine::SignIn::BadCredential => e
+  check([secret, e.status], ["test-secret", 0])
+end
+check(silent.urls, [])
+
+puts "Verify checks passed"

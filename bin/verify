@@ -513,6 +513,18 @@ end
 
 fail_verify(behavioral_failures.join(" | "), options:) unless behavioral_failures.empty?
 
+Dir.mktmpdir("spin-line-http") do |dir|
+  fixture = File.join(ROOT, "test/support/fake_server.rb")
+  cases = File.join(ROOT, "test/support/http_cases.rb")
+  native = File.join(dir, "http_cases")
+  run_cmd(["ruby", fixture, "ruby", cases], label: "CRuby fake LINE", options:)
+  run_cmd(["spinel", cases, "-o", native], label: "Compile fake-server client", stage: "compile", options:)
+  run_cmd(["ruby", fixture, native], label: "Spinel fake LINE", options:)
+  $compile_checks << { "name" => "fake-server-client", "status" => "pass", "detail" => "compiled sign-in cases" }
+  $behavior_checks << { "name" => "fake-line", "status" => "pass", "detail" => "CRuby and Spinel sign-in cases passed" }
+  puts "PASS CRuby and Spinel fake LINE checks"
+end
+
 if options[:index]
   require_relative "support/index_consumer"
   begin

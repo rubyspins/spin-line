@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Needs Ruby 3.4 or later. Ruby 3.2 has reached the end of its life, and 3.3 does in March 2027.
+
 ## 0.1.0
 
 - Sign people in with LINE Login: required state, nonce and PKCE, and errors that tell an outage from a bad code.

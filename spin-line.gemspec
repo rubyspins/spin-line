@@ -8,7 +8,7 @@ Gem::Specification.new do |spec|
   spec.description = "Unofficial LINE client: sign-in with state, nonce and PKCE, webhook signatures, and sending messages. No gem dependencies."
   spec.license = "MIT"
   spec.homepage = "https://github.com/rubyspins/spin-line"
-  spec.required_ruby_version = ">= 3.2"
+  spec.required_ruby_version = ">= 3.4"
 
   # Explicit file list works before the first git commit and ships both require spellings.
   spec.files = [

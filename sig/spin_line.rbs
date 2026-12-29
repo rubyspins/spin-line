@@ -54,4 +54,12 @@ module SpinLine
     def address: (redirect_uri: String, state: String, nonce: String, challenge: String, ?disable_auto_login: bool) -> String
     def verify: (code: String?, redirect_uri: String, verifier: String?, nonce: String?) -> Profile
   end
+
+  module Webhook
+    class BadSignature < StandardError
+    end
+
+    def self.signed?: (String channel_secret, String? signature, String body) -> bool
+    def self.events: (String channel_secret, String? signature, String body) -> Array[untyped]
+  end
 end

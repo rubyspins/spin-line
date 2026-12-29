@@ -71,3 +71,24 @@ end
 check(silent.urls, [])
 
 puts "Verify checks passed"
+
+# Signed with Python's hmac.
+body = '{"destination":"U1","events":[{"type":"message","message":{"type":"text","text":"こんにちは😀"}},{"type":"brandNew"}]}'
+signature = "poOjZnlpost6OqFlmuzbPy2M4VSlNydyTqwqbTQUqBM="
+check(SpinLine::Webhook.signed?("test-secret", signature, body), true)
+check(SpinLine::Webhook.signed?("test-secret", signature, body.b), true)
+[["other", signature, body], ["", signature, body], ["test-secret", nil, body], ["test-secret", "", body], ["test-secret", signature[1..], body],
+ ["test-secret", signature.swapcase, body], ["test-secret", signature, body.sub("U1", "U2")]].each do |secret, given, text|
+  check(SpinLine::Webhook.signed?(secret, given, text), false)
+  SpinLine::Webhook.events(secret, given, text)
+  raise "Expected a refusal"
+rescue SpinLine::Webhook::BadSignature => e
+  check(e.message, "The webhook's signature is wrong")
+end
+events = SpinLine::Webhook.events("test-secret", signature, body.b)
+check(events.map { |event| event["type"] }, %w[message brandNew])
+check(events[0]["message"]["text"], "こんにちは😀")
+check(SpinLine::Webhook.events("test-secret", "Va12JSFB+Fs03rxzdvh7icVLk546dmNGSrPkkClJW/U=", '{"events":[]}'), [])
+check(SpinLine::Webhook.events("test-secret", "ail9oa8r2s+op+b+3Qc7R36QJ9q8HDiY/6EX0uhxm8w=", "[]"), [])
+
+puts "Webhook checks passed"
